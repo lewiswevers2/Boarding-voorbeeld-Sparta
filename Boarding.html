@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sparta Boarding Generator</title>
+    
+    <!-- Tailwind CSS inladen via CDN voor de styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- html2canvas inladen voor de download functionaliteit -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        /* Aangepaste font voor een strakker resultaat (optioneel, lijkt op de standaard sans font) */
+        body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    </style>
+</head>
+<body class="min-h-screen bg-gray-100 text-gray-900 pb-12">
+
+    <!-- HEADER -->
+    <header class="bg-black text-white py-6 border-b-4 border-[#E30613] shadow-md">
+        <div class="max-w-7xl mx-auto px-4 flex items-center space-x-3">
+            <div class="w-10 h-10 bg-[#E30613] rounded-full flex items-center justify-center font-bold text-white">
+                S
+            </div>
+            <h1 class="text-2xl font-bold tracking-tight uppercase">
+                Sparta <span class="font-light text-gray-300">Boarding Generator</span>
+            </h1>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 mt-8">
+        
+        <!-- STAP 1: UPLOAD SCHERM -->
+        <div id="upload-view" class="bg-white rounded-xl shadow-lg p-12 flex flex-col items-center justify-center text-center mt-12 max-w-3xl mx-auto block">
+            <h2 class="text-3xl font-bold mb-4">Upload een sponsor logo</h2>
+            <p class="text-gray-500 mb-8">
+                Kies een logo (PNG of SVG met transparante achtergrond). Wij plaatsen deze direct in de 3 stadionfoto's, inclusief donkere boarding-achtergrond.
+            </p>
+            
+            <label class="w-full max-w-lg cursor-pointer group">
+                <div class="border-2 border-dashed border-gray-300 group-hover:border-[#E30613] bg-gray-50 group-hover:bg-red-50 transition-colors rounded-xl p-12 flex flex-col items-center">
+                    <!-- Upload Icon (SVG) -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-16 h-16 text-gray-400 group-hover:text-[#E30613] mb-4">
+                        <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+                        <path d="M12 12v9"/><path d="m16 16-4-4-4 4"/>
+                    </svg>
+                    <span class="text-lg font-medium text-gray-700">Klik of sleep een logo hierheen</span>
+                </div>
+                <!-- Verborgen bestandsinput -->
+                <input type="file" id="file-upload" class="hidden" accept="image/png, image/jpeg, image/svg+xml" />
+            </label>
+        </div>
+
+        <!-- STAP 2: RESULTATEN SCHERM (Initieel verborgen) -->
+        <div id="results-view" class="hidden">
+            <div class="flex justify-between items-center mb-8">
+                <h2 class="text-2xl font-bold">Jouw gegenereerde mockups</h2>
+                <button id="new-logo-btn" class="flex items-center text-gray-500 hover:text-[#E30613] transition-colors font-medium">
+                    <!-- ArrowLeft Icon (SVG) -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 mr-2">
+                        <path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>
+                    </svg>
+                    Nieuw logo uploaden
+                </button>
+            </div>
+
+            <!-- Hier worden de kaarten dynamisch gegenereerd door JavaScript -->
+            <div id="cards-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            </div>
+        </div>
+
+    </main>
+
+    <!-- JAVASCRIPT LOGICA -->
+    <script>
+        // --- CONFIGURATIE VAN JOUW 3 FOTO'S ---
+        const TEMPLATES = [
+            {
+                id: 'scorebord_banner',
+                name: 'Scorebord Banner (Vervangt BLUE10)',
+                image: 'DSC00956.jpg', 
+                perspective: 'rotateX(5deg)',
+                top: '64.5%',
+                left: '23.5%',
+                width: '53%',
+                height: '6.5%',
+                repeat: 1,
+                logoSize: 'max-h-[75%] max-w-[80%]'
+            },
+            {
+                id: 'tribune_balustrade',
+                name: 'Tribune Balustrade (Vervangt PrijzenStorm)',
+                image: 'DSC09545.jpg',
+                perspective: 'rotateZ(-0.5deg)',
+                top: '56.5%',
+                left: '0%',
+                width: '100%',
+                height: '21%',
+                repeat: 3,
+                logoSize: 'max-h-[60%] max-w-[25%]'
+            },
+            {
+                id: 'led_boarding',
+                name: 'LED Boarding Langs Veld (Vervangt 3TIMES)',
+                image: 'DSC_0445.jpg',
+                perspective: 'perspective(1000px) rotateY(8deg) skewY(-1deg)',
+                top: '62.5%',
+                left: '0%',
+                width: '100%',
+                height: '5.5%',
+                repeat: 8,
+                logoSize: 'max-h-[65%] max-w-[10%]'
+            }
+        ];
+
+        // Variabele om het geüploade logo in op te slaan
+        let uploadedLogoDataURL = null;
+
+        // DOM Elementen ophalen
+        const fileInput = document.getElementById('file-upload');
+        const uploadView = document.getElementById('upload-view');
+        const resultsView = document.getElementById('results-view');
+        const cardsContainer = document.getElementById('cards-container');
+        const newLogoBtn = document.getElementById('new-logo-btn');
+
+        // Event Listener voor bestandsupload
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onloadend = function() {
+                    uploadedLogoDataURL = reader.result;
+                    showResults();
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // Event Listener voor de "Nieuw logo uploaden" knop
+        newLogoBtn.addEventListener('click', function() {
+            uploadedLogoDataURL = null;
+            fileInput.value = ''; // Reset de input
+            uploadView.classList.remove('hidden');
+            uploadView.classList.add('block');
+            resultsView.classList.remove('block');
+            resultsView.classList.add('hidden');
+        });
+
+        // Functie om over te schakelen naar de resultatenweergave en kaarten te genereren
+        function showResults() {
+            uploadView.classList.remove('block');
+            uploadView.classList.add('hidden');
+            resultsView.classList.remove('hidden');
+            resultsView.classList.add('block');
+            
+            renderCards();
+        }
+
+        // Functie om de HTML voor de 3 kaarten te bouwen
+        function renderCards() {
+            cardsContainer.innerHTML = ''; // Leeg de container
+            
+            TEMPLATES.forEach(template => {
+                // Genereer de herhalende logo img tags
+                let logosHtml = '';
+                for(let i = 0; i < template.repeat; i++) {
+                    logosHtml += `<img src="${uploadedLogoDataURL}" alt="Logo" class="${template.logoSize} object-contain drop-shadow-md" />`;
+                }
+
+                // Bouw de kaart HTML op
+                const cardHTML = `
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden flex flex-col border border-gray-200">
+                    <!-- FOTO & BOARDING CONTAINER (Deze div wordt gefotografeerd voor de download) -->
+                    <div id="capture-${template.id}" class="relative w-full aspect-[3/2] bg-gray-200 overflow-hidden flex-shrink-0">
+                        <div class="absolute inset-0 flex items-center justify-center text-gray-400 text-sm text-center px-4 z-0">
+                            Zet ${template.image} in dezelfde map als dit bestand.
+                        </div>
+                        <img 
+                            src="${template.image}" 
+                            alt="${template.name}" 
+                            class="absolute inset-0 w-full h-full object-cover z-10"
+                        />
+                        <div class="absolute inset-0 perspective-[1000px] pointer-events-none z-20">
+                            <div class="absolute flex items-center justify-evenly overflow-hidden px-4"
+                                 style="
+                                    top: ${template.top};
+                                    left: ${template.left};
+                                    width: ${template.width};
+                                    height: ${template.height};
+                                    background: linear-gradient(135deg, #1a1a1a 0%, #0a0a0a 100%);
+                                    border-bottom: 2px solid #E30613;
+                                    transform: ${template.perspective};
+                                    transform-origin: center center;
+                                    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+                                    gap: 2%;
+                                 ">
+                                ${logosHtml}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- KAART INFORMATIE & DOWNLOAD KNOP -->
+                    <div class="p-5 flex flex-col flex-grow justify-between bg-white">
+                        <h3 class="font-bold text-lg mb-4 text-gray-800">${template.name}</h3>
+                        <button 
+                            id="btn-${template.id}"
+                            onclick="downloadMockup('${template.id}', '${template.name}')"
+                            class="w-full bg-[#E30613] hover:bg-red-700 text-white font-medium py-2.5 px-4 rounded-lg flex items-center justify-center transition-colors disabled:opacity-50"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 mr-2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                            </svg>
+                            Download Foto
+                        </button>
+                    </div>
+                </div>
+                `;
+                
+                // Voeg kaart toe aan container
+                cardsContainer.insertAdjacentHTML('beforeend', cardHTML);
+            });
+        }
+
+        // --- EXPORT FUNCTIE PER FOTO ---
+        function downloadMockup(templateId, templateName) {
+            const btn = document.getElementById(`btn-${templateId}`);
+            const elementToCapture = document.getElementById(`capture-${templateId}`);
+            
+            // Verander knop tekst naar ladend
+            const originalBtnHtml = btn.innerHTML;
+            btn.innerHTML = 'Bezig met downloaden...';
+            btn.disabled = true;
+
+            // Zorg dat html2canvas beschikbaar is (normaal wel via de CDN in <head>)
+            if (window.html2canvas) {
+                window.html2canvas(elementToCapture, {
+                    useCORS: true,
+                    scale: 2 // Hoge resolutie
+                }).then(canvas => {
+                    const link = document.createElement('a');
+                    link.download = `Sparta_${templateName.replace(/\s+/g, '_')}.png`;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                    
+                    // Herstel de knop
+                    btn.innerHTML = originalBtnHtml;
+                    btn.disabled = false;
+                }).catch(err => {
+                    console.error("Download mislukt:", err);
+                    alert("Download mislukt. Kijk in de console voor details.");
+                    btn.innerHTML = originalBtnHtml;
+                    btn.disabled = false;
+                });
+            } else {
+                alert("Download bibliotheek niet geladen.");
+                btn.innerHTML = originalBtnHtml;
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
